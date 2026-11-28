@@ -7,9 +7,9 @@ import { posterUrl, getGenreNames, getImdbId } from '@/lib/tmdb';
 import { VOTING_METHODS } from '@/lib/voting';
 import { useState, useEffect, useRef } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, ChevronUp, ChevronDown, Loader2, Users } from 'lucide-react';
+import { ArrowLeft, ChevronUp, ChevronDown, Clock, Loader2, Users } from 'lucide-react';
 import type { Movie, PeerId } from '@/types';
-import { MAX_DEADLINE_AHEAD_MS, fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
+import { fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
 import type { Phase } from '@/types';
 import { storageKey, saveDisplayName } from '@/lib/identity';
 import { renameEverywhere, setPollDeadline, setPollTitle } from '@/lib/pollStore';
@@ -413,9 +413,7 @@ function PollSettingsModal({
 			: deadlineChoice === 'custom'
 				? customDeadline
 				: Date.now() + parseInt(deadlineChoice, 10) * 60_000;
-	const deadlineInvalid =
-		newDeadlineAt !== null &&
-		(newDeadlineAt <= Date.now() || newDeadlineAt > Date.now() + MAX_DEADLINE_AHEAD_MS);
+	const deadlineInvalid = newDeadlineAt !== null && newDeadlineAt <= Date.now();
 	const formatDeadline = (ms: number) =>
 		new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 	return (
@@ -486,7 +484,6 @@ function PollSettingsModal({
 							type="datetime-local"
 							className="cinema-input"
 							min={toDateTimeLocalValue(Date.now())}
-							max={toDateTimeLocalValue(Date.now() + MAX_DEADLINE_AHEAD_MS)}
 							value={toDateTimeLocalValue(customDeadline)}
 							onChange={(e) => {
 								const ms = fromDateTimeLocalValue(e.target.value);
@@ -496,7 +493,7 @@ function PollSettingsModal({
 					)}
 					{deadlineInvalid && (
 						<p className="text-[11px]" style={{ color: 'oklch(0.75 0.15 25)' }}>
-							Choose a future date and time, at most 30 days ahead.
+							Choose a future date and time.
 						</p>
 					)}
 					<p className="text-[11px] text-muted-foreground">
@@ -821,6 +818,7 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 	const [nominationDragOver, setNominationDragOver] = useState(false);
 	const [confirmRevoke, setConfirmRevoke] = useState<PeerId | null>(null);
 	const [peopleOpen, setPeopleOpen] = useState(false);
+	const [deadlineInfoOpen, setDeadlineInfoOpen] = useState(false);
 	const [now, setNow] = useState(Date.now());
 
 	useEffect(() => {
@@ -838,19 +836,31 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 	const statusText = pollStatusText(state.phase, peerCount, ballotCount, uniqueNominators);
 	const deadlineAt = state.deadlineAt;
 
+	// Tick while the deadline matters (nominations and voting), so the header
+	// countdown stays fresh.
 	useEffect(() => {
-		if (state.phase !== 'voting' || deadlineAt === null) return;
+		if (state.phase === 'results' || deadlineAt === null) return;
 		const timer = setInterval(() => setNow(Date.now()), 30_000);
 		return () => clearInterval(timer);
 	}, [state.phase, deadlineAt]);
 
-	function formatRemaining(ms: number): string {
-		if (ms <= 0) return 'less than a minute';
+	function formatCountdown(ms: number): string {
 		const mins = Math.ceil(ms / 60_000);
 		if (mins < 60) return `${mins}m`;
 		const hours = Math.floor(mins / 60);
-		if (hours < 48) return `${hours}h`;
-		return `${Math.round(hours / 24)}d`;
+		if (hours < 48) return mins % 60 === 0 ? `${hours}h` : `${hours}h ${mins % 60}m`;
+		const days = Math.floor(hours / 24);
+		return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
+	}
+
+	function formatExactDeadline(ms: number): string {
+		return new Date(ms).toLocaleString(undefined, {
+			weekday: 'short',
+			month: 'short',
+			day: 'numeric',
+			hour: 'numeric',
+			minute: '2-digit',
+		});
 	}
 
 	function resetDrag() {
@@ -1199,7 +1209,7 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 						>{currentUserName}</button>{amHost && <span className="ml-1">👑</span>}
 					</p>
 				</div>
-				<button
+<button
 					className="flex items-center gap-1.5 rounded-full pl-3 pr-2 py-1 font-mono text-xs font-semibold tracking-[0.18em] transition-colors"
 					style={{
 						background: 'oklch(0.8 0.12 160 / 0.12)',
@@ -1216,7 +1226,7 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 			</header>
 
 			{/* Status banner — also the button that opens the people sheet */}
-			<div className="flex justify-center px-5 pt-4">
+			<div className={`flex items-center px-5 pt-4 ${deadlineAt !== null ? 'justify-between' : 'justify-center'}`}>
 				<button
 					className="flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-center transition-transform hover:scale-[1.03] active:scale-[0.98]"
 					style={{
@@ -1231,13 +1241,49 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 					<Users className="h-3.5 w-3.5" />
 					{statusText}
 				</button>
-			</div>
-
-			{state.phase === 'voting' && deadlineAt !== null && (
-				<p className="px-5 pt-2 text-center text-xs text-muted-foreground">
-					Voting closes in {formatRemaining(deadlineAt - now)}
-				</p>
+			{deadlineAt !== null && (
+				<div className="relative">
+					<button
+						className="flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
+						style={
+							deadlineAt - now <= 0
+								? { background: 'oklch(0.75 0.15 25 / 0.15)', color: 'oklch(0.8 0.15 30)', border: '1px solid oklch(0.75 0.15 25 / 0.35)' }
+								: { background: 'oklch(1 0 0 / 0.06)', color: 'oklch(1 0 0 / 0.65)', border: '1px solid oklch(1 0 0 / 0.1)' }
+						}
+						onClick={() => setDeadlineInfoOpen((v) => !v)}
+						title="Voting deadline"
+						aria-expanded={deadlineInfoOpen}
+					>
+						<Clock className="h-3.5 w-3.5" aria-hidden="true" />
+						{deadlineAt - now <= 0 ? 'Closed' : formatCountdown(deadlineAt - now)}
+					</button>
+					{deadlineInfoOpen && (
+						<>
+							<div className="fixed inset-0 z-10" onClick={() => setDeadlineInfoOpen(false)} />
+							<div
+								className="glass-card absolute right-0 top-full z-20 mt-1.5 w-52 rounded-xl p-3 text-left shadow-2xl"
+								role="dialog"
+							>
+								<p className="text-xs font-medium leading-snug">
+									{deadlineAt - now <= 0
+										? `Voting closed ${formatExactDeadline(deadlineAt)}`
+										: `Voting closes ${formatExactDeadline(deadlineAt)}`}
+								</p>
+								{deadlineAt - now <= 0 && amHost && (
+									<button
+										className="mt-2 w-full rounded-lg py-1.5 text-xs font-semibold"
+										style={{ background: 'oklch(0.8 0.12 160)', color: 'oklch(0.17 0.03 160)' }}
+										onClick={() => { setDeadlineInfoOpen(false); setTitleEditOpen(true); }}
+									>
+										Extend deadline
+									</button>
+								)}
+							</div>
+						</>
+					)}
+				</div>
 			)}
+			</div>
 
 			<main className="flex flex-1 flex-col gap-4 px-5 py-5">
 				{/* Instructions — prominent phase guidance at the top of the page */}

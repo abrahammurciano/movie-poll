@@ -56,8 +56,6 @@ export function settingsModified(settings: CreatePollSettings): boolean {
 	);
 }
 
-/** Furthest deadline the security rules accept, in ms (30 days). */
-export const MAX_DEADLINE_AHEAD_MS = 30 * 24 * 60 * 60_000;
 
 /** Format a timestamp for a datetime-local input (its local wall time). */
 export function toDateTimeLocalValue(ms: number): string {

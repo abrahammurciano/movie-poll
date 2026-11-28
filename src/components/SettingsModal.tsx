@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { MAX_DEADLINE_AHEAD_MS, fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
+import { fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
 import { VOTING_METHODS } from '@/lib/voting';
 import type { VotingMethod } from '@/types';
 
@@ -154,7 +154,6 @@ export function SettingsModal({ isOpen, onClose, settings, onChange }: Props) {
 									type="datetime-local"
 									className="cinema-input"
 									min={toDateTimeLocalValue(Date.now())}
-									max={toDateTimeLocalValue(Date.now() + MAX_DEADLINE_AHEAD_MS)}
 									value={toDateTimeLocalValue(settings.deadlineAt)}
 									onChange={(e) => {
 										const ms = fromDateTimeLocalValue(e.target.value);
