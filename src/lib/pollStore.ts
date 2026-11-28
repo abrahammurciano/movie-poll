@@ -93,24 +93,24 @@ export function subscribePoll(code: string, cb: (docs: PollDocs) => void): () =>
 	};
 
 	const unsubs = [
-		onSnapshot(pollRef(code), (snap) => {
+		onSnapshot(pollRef(code), { includeMetadataChanges: true }, (snap) => {
 			docs.poll = snap.exists() ? toPollDoc(snap.data()) : null;
 			if (!snap.metadata.fromCache) docs.pollConfirmed = true;
 			emit('poll', !snap.metadata.fromCache);
 		}, onError('poll')),
-		onSnapshot(collection(polls, code, 'participants'), (snap) => {
+		onSnapshot(collection(polls, code, 'participants'), { includeMetadataChanges: true }, (snap) => {
 			docs.participants = Object.fromEntries(
 				snap.docs.map((d) => [d.id, { name: d.data().name as string }]),
 			);
 			emit('participants', !snap.metadata.fromCache);
 		}, onError('participants')),
-		onSnapshot(collection(polls, code, 'nominations'), (snap) => {
+		onSnapshot(collection(polls, code, 'nominations'), { includeMetadataChanges: true }, (snap) => {
 			docs.nominations = Object.fromEntries(
 				snap.docs.map((d) => [d.id, (d.data().movies ?? []) as Array<Omit<Movie, 'nominatedBy'>>]),
 			);
 			emit('nominations', !snap.metadata.fromCache);
 		}, onError('nominations')),
-		onSnapshot(collection(polls, code, 'ballots'), (snap) => {
+		onSnapshot(collection(polls, code, 'ballots'), { includeMetadataChanges: true }, (snap) => {
 			docs.ballots = Object.fromEntries(
 				snap.docs.map((d) => [d.id, (d.data().ranking ?? []) as string[]]),
 			);

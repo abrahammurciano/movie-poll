@@ -13,8 +13,10 @@ vi.mock('@/lib/firebase', () => ({ db: {}, requireUser: vi.fn() }));
 vi.mock('firebase/firestore', () => ({
 	collection: vi.fn(() => ({})),
 	doc: vi.fn(() => ({})),
-	onSnapshot: vi.fn((_ref: unknown, next: Handlers['next'], error: Handlers['error']) => {
-		handlers.push({ next, error });
+	onSnapshot: vi.fn((...args: unknown[]) => {
+		// Supports both (ref, next, error) and (ref, options, next, error).
+		const fns = args.filter((a): a is Handlers['next'] => typeof a === 'function');
+		handlers.push({ next: fns[0], error: fns[1] });
 		return () => {};
 	}),
 	setDoc: vi.fn(),
@@ -55,6 +57,18 @@ describe('subscribePoll', () => {
 		expect(last.ready).toBe(true);
 		expect(last.pollConfirmed).toBe(true);
 		expect(last.error).toBeNull();
+	});
+
+	it('a cache snapshot followed by a server ack of unchanged data settles', () => {
+		// Regression: re-subscribing with a warm cache (e.g. opening a saved
+		// poll from the home list) first yields a cache snapshot; the server
+		// ack that flips fromCache must still settle the subscription even
+		// though the data itself did not change.
+		handlers.forEach((h) => h.next(snap(true)));
+		expect(last.ready).toBe(false);
+		handlers.forEach((h) => h.next(snap(false, true)));
+		expect(last.ready).toBe(true);
+		expect(last.pollConfirmed).toBe(true);
 	});
 
 	it('a failed subscription settles but reports an error', () => {
