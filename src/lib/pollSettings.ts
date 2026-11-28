@@ -14,6 +14,9 @@ export interface CreatePollSettings {
 	maxNominationsPerUser: number;
 	/** Minutes after poll creation when voting closes automatically. */
 	deadlineMinutes: number;
+	/** Custom absolute deadline (ms since epoch) chosen in the settings modal.
+	 * Never persisted as a default: it belongs to the poll being created. */
+	deadlineAt?: number;
 	/** Method used to decide the winner. */
 	votingMethod: VotingMethod;
 }
@@ -38,8 +41,9 @@ export function loadPollSettings(): CreatePollSettings {
 }
 
 export function savePollSettings(settings: CreatePollSettings): void {
-	// The title belongs to one poll, never to the reusable defaults.
-	const { title: _title, ...defaults } = settings;
+	// The title and any custom deadline belong to one poll, never to the
+	// reusable defaults.
+	const { title: _title, deadlineAt: _deadlineAt, ...defaults } = settings;
 	localStorage.setItem(KEY, JSON.stringify(defaults));
 }
 
@@ -47,6 +51,22 @@ export function settingsModified(settings: CreatePollSettings): boolean {
 	return (
 		settings.maxNominationsPerUser !== DEFAULT_POLL_SETTINGS.maxNominationsPerUser ||
 		settings.deadlineMinutes !== DEFAULT_POLL_SETTINGS.deadlineMinutes ||
+		settings.deadlineAt != null ||
 		settings.votingMethod !== DEFAULT_POLL_SETTINGS.votingMethod
 	);
+}
+
+/** Furthest deadline the security rules accept, in ms (30 days). */
+export const MAX_DEADLINE_AHEAD_MS = 30 * 24 * 60 * 60_000;
+
+/** Format a timestamp for a datetime-local input (its local wall time). */
+export function toDateTimeLocalValue(ms: number): string {
+	const d = new Date(ms);
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** Parse a datetime-local input value back to a timestamp (NaN when empty). */
+export function fromDateTimeLocalValue(value: string): number {
+	return new Date(value).getTime();
 }

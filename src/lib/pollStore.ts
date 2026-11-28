@@ -147,6 +147,28 @@ export async function setPollTitle(code: string, title: string | null): Promise<
 	});
 }
 
+/**
+ * Set or change the poll's voting deadline (host only; the rules enforce
+ * this, and require the new deadline to be in the future). Writes an
+ * absolute deadlineAt (ms since epoch), which takes precedence over the
+ * relative deadlineMinutes captured at creation.
+ *
+ * With `reopen`, the same write also moves a closed (results-phase) poll
+ * back to voting — the way a host extends a poll whose deadline already
+ * passed and whose voting therefore already closed. The rules only allow
+ * results -> voting together with such a deadline extension.
+ */
+export async function setPollDeadline(
+	code: string,
+	deadlineAt: number,
+	opts?: { reopen?: boolean },
+): Promise<void> {
+	await updateDoc(pollRef(code), {
+		'settings.deadlineAt': Math.round(deadlineAt),
+		...(opts?.reopen ? { phase: 'voting' satisfies Phase } : {}),
+	});
+}
+
 /** Join a poll as the signed-in user. Only used for the initial join: it
  * resets joinedAt, so renames go through renameParticipant instead. */
 export async function joinPoll(code: string, uid: string, name: string): Promise<void> {

@@ -14,6 +14,10 @@ export interface PollSettings {
 	maxNominationsPerUser?: number;
 	/** Minutes after poll creation when voting closes automatically. Defaults to 1 week. */
 	deadlineMinutes?: number;
+	/** Absolute deadline (ms since epoch). When set it takes precedence over
+	 * deadlineMinutes, and the host may change it at any time — including to
+	 * extend a poll whose deadline already passed. */
+	deadlineAt?: number;
 	/** Method used to decide the winner. Defaults to instant runoff. */
 	votingMethod?: VotingMethod;
 }
@@ -45,6 +49,9 @@ export interface PollState {
 	hostId: PeerId | null;
 	createdAt: number | null;
 	settings: PollSettings | null;
+	/** Effective deadline (ms since epoch): settings.deadlineAt when set,
+	 * otherwise createdAt + deadlineMinutes. null until the poll is loaded. */
+	deadlineAt: number | null;
 	peers: Record<PeerId, { name: string }>;
 	movies: Movie[];
 	ballots: Record<PeerId, string[]>;

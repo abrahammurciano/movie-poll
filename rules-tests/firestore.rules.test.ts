@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, beforeEach, afterAll, describe, it } from 'vitest';
+import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest';
 import {
 	assertFails,
 	assertSucceeds,
@@ -234,6 +234,98 @@ describe('poll title', () => {
 				'settings.title': 'Fine',
 				'settings.maxNominationsPerUser': 99,
 			}),
+		);
+	});
+});
+
+describe('voting deadline', () => {
+	beforeEach(() => seedPoll());
+	const DAY = 24 * 60 * 60_000;
+	const future = (ms: number) => Date.now() + ms;
+
+	const createWithDeadline = (code: string, deadlineAt: number) =>
+		setDoc(doc(testEnv.authenticatedContext('host').firestore(), 'polls', code), {
+			hostId: 'host',
+			phase: 'nominations',
+			createdAt: Date.now(),
+			settings: { hostId: 'host', maxNominationsPerUser: 1, deadlineAt },
+		});
+
+	it('lets a poll be created with a custom absolute deadline within 30 days', async () => {
+		await assertSucceeds(createWithDeadline('NEW010', future(3 * DAY)));
+		await assertSucceeds(createWithDeadline('NEW013', future(30 * DAY)));
+	});
+
+	it('rejects a creation deadline in the past or beyond 30 days', async () => {
+		await assertFails(createWithDeadline('NEW011', Date.now() - 1));
+		await assertFails(createWithDeadline('NEW012', future(31 * DAY)));
+	});
+
+	it('lets the host move the deadline to a future time', async () => {
+		const db = testEnv.authenticatedContext('host').firestore();
+		await assertSucceeds(updateDoc(doc(db, 'polls', CODE), { 'settings.deadlineAt': future(2 * DAY) }));
+		await assertSucceeds(updateDoc(doc(db, 'polls', CODE), { 'settings.deadlineAt': future(5 * DAY) }));
+	});
+
+	it('lets the host extend the deadline after it already passed', async () => {
+		// Poll created with a deadline one hour in the past, still in voting.
+		await seedPoll({ deadlineAt: Date.now() - 60 * 60_000 });
+		await setPhase('voting');
+		const db = testEnv.authenticatedContext('host').firestore();
+		await assertSucceeds(updateDoc(doc(db, 'polls', CODE), { 'settings.deadlineAt': future(DAY) }));
+	});
+
+	it('rejects deadline edits by non-hosts, to the past, or too far out', async () => {
+		const mallory = testEnv.authenticatedContext('mallory').firestore();
+		await assertFails(updateDoc(doc(mallory, 'polls', CODE), { 'settings.deadlineAt': future(DAY) }));
+		const db = testEnv.authenticatedContext('host').firestore();
+		await assertFails(updateDoc(doc(db, 'polls', CODE), { 'settings.deadlineAt': Date.now() - 1 }));
+		await assertFails(updateDoc(doc(db, 'polls', CODE), { 'settings.deadlineAt': future(31 * DAY) }));
+	});
+
+	it('rejects smuggling other changes into a deadline edit', async () => {
+		const db = testEnv.authenticatedContext('host').firestore();
+		await assertFails(
+			updateDoc(doc(db, 'polls', CODE), {
+				'settings.deadlineAt': future(DAY),
+				'settings.maxNominationsPerUser': 99,
+			}),
+		);
+		await assertFails(
+			updateDoc(doc(db, 'polls', CODE), {
+				'settings.deadlineAt': future(DAY),
+				phase: 'results',
+			}),
+		);
+	});
+
+	it('lets the host reopen a closed poll by extending the deadline', async () => {
+		await setPhase('results');
+		const db = testEnv.authenticatedContext('host').firestore();
+		await assertSucceeds(
+			updateDoc(doc(db, 'polls', CODE), { phase: 'voting', 'settings.deadlineAt': future(DAY) }),
+		);
+		const snap = await getDoc(doc(db, 'polls', CODE));
+		expect(snap.data()?.phase).toBe('voting');
+	});
+
+	it('rejects reopening without a future deadline, by non-hosts, or to nominations', async () => {
+		await setPhase('results');
+		const db = testEnv.authenticatedContext('host').firestore();
+		// Phase-only revert.
+		await assertFails(updateDoc(doc(db, 'polls', CODE), { phase: 'voting' }));
+		// Reopen with a past deadline.
+		await assertFails(
+			updateDoc(doc(db, 'polls', CODE), { phase: 'voting', 'settings.deadlineAt': Date.now() - 1 }),
+		);
+		// Revert all the way back to nominations.
+		await assertFails(
+			updateDoc(doc(db, 'polls', CODE), { phase: 'nominations', 'settings.deadlineAt': future(DAY) }),
+		);
+		// Non-host reopen.
+		const mallory = testEnv.authenticatedContext('mallory').firestore();
+		await assertFails(
+			updateDoc(doc(mallory, 'polls', CODE), { phase: 'voting', 'settings.deadlineAt': future(DAY) }),
 		);
 	});
 });

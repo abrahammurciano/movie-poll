@@ -71,6 +71,11 @@ export function usePoll(
 		};
 		const title = createSettings?.title?.trim().slice(0, 100);
 		if (!title) delete settings.title;
+		// A custom deadline that is already in the past (or missing/invalid)
+		// can never be written (the rules reject it); fall back to the
+		// relative deadline instead of failing the whole creation.
+		if (settings.deadlineAt != null && (!Number.isFinite(settings.deadlineAt) || settings.deadlineAt <= Date.now()))
+			delete settings.deadlineAt;
 		createPoll(pollCode, uid, settings).catch((e) => console.error('create poll failed', e));
 	}, [uid, isHost, pollCode, docs.poll, createSettings]);
 
@@ -161,9 +166,8 @@ export function usePoll(
 
 	// Auto-close voting when the poll deadline passes (host's client performs the write).
 	useEffect(() => {
-		if (!amHost || state.phase !== 'voting' || state.createdAt === null) return;
-		const deadlineMinutes = state.settings?.deadlineMinutes ?? 10080;
-		const deadlineAt = state.createdAt + deadlineMinutes * 60_000;
+		if (!amHost || state.phase !== 'voting' || state.deadlineAt === null) return;
+		const deadlineAt = state.deadlineAt;
 		const close = () => {
 			if (Date.now() >= deadlineAt) advancePhase();
 		};
@@ -171,7 +175,7 @@ export function usePoll(
 		const timer = setInterval(close, 30_000);
 		return () => clearInterval(timer);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [amHost, state.phase, state.createdAt, state.settings]);
+	}, [amHost, state.phase, state.deadlineAt]);
 
 	const loading = uid === null || !docs.ready;
 
