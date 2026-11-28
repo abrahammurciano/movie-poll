@@ -30,6 +30,7 @@ export const EMPTY_STATE: PollState = {
 	hostId: null,
 	createdAt: null,
 	settings: null,
+	deadlineAt: null,
 	peers: {},
 	movies: [],
 	ballots: {},
@@ -59,6 +60,9 @@ export function computeState(
 		hostId: poll.hostId,
 		createdAt: poll.createdAt,
 		settings: poll.settings,
+		deadlineAt:
+			poll.settings?.deadlineAt ??
+			poll.createdAt + (poll.settings?.deadlineMinutes ?? 10080) * 60_000,
 		peers: { ...participants },
 		ballots: {},
 		movies: [],

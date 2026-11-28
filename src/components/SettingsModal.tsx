@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, CircleHelp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import type { CreatePollSettings } from '@/lib/pollSettings';
+import { fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
 import { VOTING_METHODS } from '@/lib/voting';
 import type { VotingMethod } from '@/types';
 
@@ -12,6 +12,9 @@ interface Props {
 	onChange: (settings: CreatePollSettings) => void;
 }
 
+/** Sentinel select value for a custom date & time deadline. */
+const CUSTOM_DEADLINE = 'custom';
+
 const DEADLINE_OPTIONS: Array<{ minutes: number; label: string }> = [
 	{ minutes: 60, label: '1 hour' },
 	{ minutes: 720, label: '12 hours' },
@@ -20,6 +23,7 @@ const DEADLINE_OPTIONS: Array<{ minutes: number; label: string }> = [
 	{ minutes: 10080, label: '1 week (default)' },
 	{ minutes: 20160, label: '2 weeks' },
 ];
+
 
 export function SettingsModal({ isOpen, onClose, settings, onChange }: Props) {
 	const [methodHelp, setMethodHelp] = useState<VotingMethod | null>(null);
@@ -125,17 +129,47 @@ export function SettingsModal({ isOpen, onClose, settings, onChange }: Props) {
 						<select
 							id="deadline"
 							className="cinema-input"
-							value={settings.deadlineMinutes}
-							onChange={(e) => onChange({ ...settings, deadlineMinutes: parseInt(e.target.value) })}
+							value={settings.deadlineAt != null ? CUSTOM_DEADLINE : settings.deadlineMinutes}
+							onChange={(e) => {
+								if (e.target.value === CUSTOM_DEADLINE) {
+									// Seed the picker with the currently chosen relative deadline.
+									onChange({ ...settings, deadlineAt: Date.now() + settings.deadlineMinutes * 60_000 });
+								} else {
+									const { deadlineAt: _deadlineAt, ...rest } = settings;
+									onChange({ ...rest, deadlineMinutes: parseInt(e.target.value) });
+								}
+							}}
 						>
 							{DEADLINE_OPTIONS.map((option) => (
 								<option key={option.minutes} value={option.minutes}>
 									{option.label}
 								</option>
 							))}
+							<option value={CUSTOM_DEADLINE}>Custom date &amp; time…</option>
 						</select>
+						{settings.deadlineAt != null && (
+							<>
+								<input
+									id="deadlineCustom"
+									type="datetime-local"
+									className="cinema-input"
+									min={toDateTimeLocalValue(Date.now())}
+									value={toDateTimeLocalValue(settings.deadlineAt)}
+									onChange={(e) => {
+										const ms = fromDateTimeLocalValue(e.target.value);
+										if (!isNaN(ms)) onChange({ ...settings, deadlineAt: ms });
+									}}
+								/>
+								{settings.deadlineAt <= Date.now() && (
+									<p className="text-[11px]" style={{ color: 'oklch(0.75 0.15 25)' }}>
+										Choose a future date and time, or the poll will use the relative deadline instead.
+									</p>
+								)}
+							</>
+						)}
 						<p className="text-[11px] text-muted-foreground">
-							Voting closes automatically this long after the poll is created.
+							Voting closes automatically when the deadline passes. You can change it later,
+							even after it has passed.
 						</p>
 					</div>
 

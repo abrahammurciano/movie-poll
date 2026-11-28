@@ -44,6 +44,34 @@ describe('computeState', () => {
 		expect(state.peers.host.name).toBe('Host');
 	});
 
+	it('derives the effective deadline from deadlineAt, else creation + deadlineMinutes', () => {
+		const createdAt = 1_000_000;
+		// Default: one week after creation.
+		expect(
+			computeState(poll({ createdAt, settings: { hostId: 'host', maxNominationsPerUser: 1 } }), {}, {}, {})
+				.deadlineAt,
+		).toBe(createdAt + 10080 * 60_000);
+		// Relative deadlineMinutes.
+		expect(
+			computeState(
+				poll({ createdAt, settings: { hostId: 'host', maxNominationsPerUser: 1, deadlineMinutes: 60 } }),
+				{}, {}, {},
+			).deadlineAt,
+		).toBe(createdAt + 60 * 60_000);
+		// An absolute deadlineAt set later (e.g. a host extension) wins.
+		expect(
+			computeState(
+				poll({
+					createdAt,
+					settings: { hostId: 'host', maxNominationsPerUser: 1, deadlineMinutes: 60, deadlineAt: 9_999_999 },
+				}),
+				{}, {}, {},
+			).deadlineAt,
+		).toBe(9_999_999);
+		// No poll yet: no deadline.
+		expect(computeState(null, {}, {}, {}).deadlineAt).toBeNull();
+	});
+
 	it('returns an empty state when the poll does not exist', () => {
 		const state = computeState(null, {}, {}, {});
 		expect(state.hostId).toBeNull();

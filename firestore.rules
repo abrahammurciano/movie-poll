@@ -41,7 +41,7 @@ service cloud.firestore {
     }
 
     function validSettings(s) {
-      return s.keys().hasOnly(['hostId', 'title', 'maxNominationsPerUser', 'deadlineMinutes', 'votingMethod'])
+      return s.keys().hasOnly(['hostId', 'title', 'maxNominationsPerUser', 'deadlineMinutes', 'deadlineAt', 'votingMethod'])
         && s.hostId is string
         // Required: nominations are capped against this value below.
         && s.maxNominationsPerUser is int
@@ -51,6 +51,10 @@ service cloud.firestore {
             || (s.deadlineMinutes is int
                 && s.deadlineMinutes >= 1
                 && s.deadlineMinutes <= 43200))
+        // deadlineAt is an absolute deadline (ms since epoch); it must be a
+        // future time, checked at creation and on later edits below.
+        && (!s.keys().hasAny(['deadlineAt'])
+            || s.deadlineAt is int)
         && (!s.keys().hasAny(['votingMethod'])
             || s.votingMethod in ['irv', 'borda', 'schulze', 'ranked-pairs'])
         && (!s.keys().hasAny(['title']) || validTitle(s.title));
@@ -102,7 +106,12 @@ service cloud.firestore {
         && request.resource.data.createdAt is int
         && request.resource.data.createdAt <= request.time.toMillis()
         && validSettings(request.resource.data.settings)
-        && request.resource.data.settings.hostId == request.auth.uid;
+        && request.resource.data.settings.hostId == request.auth.uid
+        // A custom absolute deadline must lie in the future. (The relative
+        // deadlineMinutes presets stay capped at 30 days; a custom date may
+        // be any future time.)
+        && (!request.resource.data.settings.keys().hasAny(['deadlineAt'])
+            || request.resource.data.settings.deadlineAt > request.resource.data.createdAt);
 
       // Host only, one phase step forward, and nothing else may change.
       allow update: if isHost(code)
@@ -117,6 +126,26 @@ service cloud.firestore {
         && request.resource.data.settings.diff(resource.data.settings).affectedKeys().hasOnly(['title'])
         && (!request.resource.data.settings.keys().hasAny(['title'])
             || validTitle(request.resource.data.settings.title));
+
+      // Host only: move the voting deadline (settings.deadlineAt) to a
+      // future time, and nothing else may change. Works at any phase,
+      // including after the old deadline has passed.
+      allow update: if isHost(code)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settings'])
+        && request.resource.data.settings.diff(resource.data.settings).affectedKeys().hasOnly(['deadlineAt'])
+        && request.resource.data.settings.deadlineAt is int
+        && request.resource.data.settings.deadlineAt > request.time.toMillis();
+
+      // Host only: reopen a closed poll by extending its deadline into the
+      // future. This is the ONLY way a poll returns from results to voting,
+      // and only together with such an extension.
+      allow update: if isHost(code)
+        && resource.data.phase == 'results'
+        && request.resource.data.phase == 'voting'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['phase', 'settings'])
+        && request.resource.data.settings.diff(resource.data.settings).affectedKeys().hasOnly(['deadlineAt'])
+        && request.resource.data.settings.deadlineAt is int
+        && request.resource.data.settings.deadlineAt > request.time.toMillis();
 
       allow delete: if false;
 
