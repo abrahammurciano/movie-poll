@@ -12,6 +12,7 @@ import type { Movie, PeerId } from '@/types';
 import { fromDateTimeLocalValue, toDateTimeLocalValue, type CreatePollSettings } from '@/lib/pollSettings';
 import type { Phase } from '@/types';
 import { storageKey, saveDisplayName } from '@/lib/identity';
+import { isBallotComplete, pruneRanking } from '@/lib/ballot';
 import { renameEverywhere, setPollDeadline, setPollTitle } from '@/lib/pollStore';
 
 function nominatorNames(nominatedBy: PeerId[], peers: Record<PeerId, { name: string }>): string {
@@ -825,6 +826,15 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 		localStorage.setItem(storageKey(`ranking.${pollCode}`), JSON.stringify(ranking));
 	}, [ranking, pollCode]);
 
+	// Nominations can change after a movie was ranked (a participant is
+	// removed, or a nomination is replaced with a fresh id). Drop ids that no
+	// longer match a nominated movie so a phantom id can never count toward
+	// the ballot or be submitted with it.
+	useEffect(() => {
+		if (loading) return;
+		setRanking((prev) => pruneRanking(prev, state.movies));
+	}, [loading, state.movies]);
+
 	const userNominationCount = state.movies.filter((m) => m.nominatedBy.includes(selfId)).length;
 	const maxNominationsPerUser = state.settings?.maxNominationsPerUser ?? 1;
 	const canNominate = userNominationCount < maxNominationsPerUser;
@@ -1446,10 +1456,10 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 								Voting hasn’t started yet — the host will open it once nominations are in.
 							</p>
 						)}
-						{state.phase === 'voting' && !hasVoted && ranking.length === state.movies.length && (
+						{state.phase === 'voting' && !hasVoted && isBallotComplete(ranking, state.movies) && (
 							<Button
 								className="mt-4 w-full rounded-xl font-semibold glow-amber transition-all hover:scale-[1.01] active:scale-[0.98]"
-								onClick={() => submitBallot(ranking)}
+								onClick={() => submitBallot(pruneRanking(ranking, state.movies))}
 							>
 								Submit ballot
 							</Button>
