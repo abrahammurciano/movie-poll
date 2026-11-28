@@ -1226,9 +1226,9 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 			</header>
 
 			{/* Status banner — also the button that opens the people sheet */}
-			<div className={`flex items-center px-5 pt-4 ${deadlineAt !== null ? 'justify-between' : 'justify-center'}`}>
+			<div className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 px-5 pt-4 ${deadlineAt !== null ? 'justify-between' : 'justify-center'}`}>
 				<button
-					className="flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-center transition-transform hover:scale-[1.03] active:scale-[0.98]"
+					className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold text-center transition-transform hover:scale-[1.03] active:scale-[0.98]"
 					style={{
 						background: 'oklch(0.8 0.12 160 / 0.12)',
 						color: 'oklch(0.8 0.12 160)',
@@ -1244,7 +1244,7 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 			{deadlineAt !== null && (
 				<div className="relative">
 					<button
-						className="flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
+						className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition-colors"
 						style={
 							deadlineAt - now <= 0
 								? { background: 'oklch(0.75 0.15 25 / 0.15)', color: 'oklch(0.8 0.15 30)', border: '1px solid oklch(0.75 0.15 25 / 0.35)' }
@@ -1261,7 +1261,8 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 						<>
 							<div className="fixed inset-0 z-10" onClick={() => setDeadlineInfoOpen(false)} />
 							<div
-								className="glass-card absolute right-0 top-full z-20 mt-1.5 w-52 rounded-xl p-3 text-left shadow-2xl"
+								className="absolute right-0 top-full z-20 mt-1.5 w-52 rounded-xl p-3 text-left shadow-2xl"
+								style={{ background: 'var(--popover)', border: '1px solid oklch(1 0 0 / 0.12)' }}
 								role="dialog"
 							>
 								<p className="text-xs font-medium leading-snug">
@@ -1544,12 +1545,21 @@ export function PollPage({ pollCode, displayName, autoShare = false, isHost = fa
 			<footer className="px-5 pb-8 pt-2">
 
 				{amHost && state.phase === 'nominations' && (
-					<Button
-						className="w-full rounded-xl font-semibold glow-amber transition-all hover:scale-[1.01] active:scale-[0.98]"
-						onClick={() => setConfirmPhase(true)}
-					>
-						Start voting →
-					</Button>
+					deadlineAt !== null && deadlineAt - now <= 0 ? (
+						<Button
+							className="w-full rounded-xl font-semibold glow-amber transition-all hover:scale-[1.01] active:scale-[0.98]"
+							onClick={() => setTitleEditOpen(true)}
+						>
+							Extend the deadline to start voting →
+						</Button>
+					) : (
+						<Button
+							className="w-full rounded-xl font-semibold glow-amber transition-all hover:scale-[1.01] active:scale-[0.98]"
+							onClick={() => setConfirmPhase(true)}
+						>
+							Start voting →
+						</Button>
+					)
 				)}
 				{amHost && state.phase === 'voting' && (
 					<Button

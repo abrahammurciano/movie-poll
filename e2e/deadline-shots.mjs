@@ -118,5 +118,22 @@ await page.getByRole('button', { name: 'Save' }).click();
 await page.waitForTimeout(1500);
 await shot('10-extended-countdown');
 
+// Desktop: opaque popover over page content.
+await page.setViewportSize({ width: 1280, height: 800 });
+await page.getByTitle('Voting deadline').click();
+await page.waitForTimeout(400);
+await shot('11-desktop-popover');
+await page.locator('div.fixed.inset-0').click({ force: true });
+await page.waitForTimeout(300);
+
+// Narrow 320px: a long participant count must wrap, not collide with the pill.
+await page.setViewportSize({ width: 320, height: 600 });
+await page.evaluate(() => {
+	const btn = document.querySelector('[title="View people in this poll"]');
+	if (btn && btn.lastChild) btn.lastChild.textContent = '128 joined · 64 nominated';
+});
+await page.waitForTimeout(300);
+await shot('12-narrow-320');
+
 await browser.close();
 console.log('DONE');
